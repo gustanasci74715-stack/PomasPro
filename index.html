@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<title>PomarPro</title>
+
+<style>
+body {font-family:Arial;background:#0f172a;color:white;}
+h1{text-align:center;color:#22c55e;}
+.box{background:#1e293b;margin:10px;padding:15px;border-radius:10px;}
+button{padding:8px;margin:5px;background:#22c55e;border:none;}
+#app{display:none;}
+</style>
+</head>
+
+<body>
+
+<h1>🌿 PomarPro</h1>
+
+<div id="login">
+<input id="user" placeholder="Utilizador">
+<input id="pass" type="password" placeholder="Password">
+<button onclick="login()">Entrar</button>
+</div>
+
+<div id="app">
+
+<div class="box">
+<button onclick="upgrade()">💎 Premium</button>
+</div>
+
+<!-- POMARES -->
+<div class="box">
+<h2>🌳 Pomares</h2>
+<input id="nome" placeholder="Nome">
+
+<select id="tipo">
+<option value="macieira">Macieira</option>
+<option value="pereira">Pereira</option>
+</select>
+
+<select id="variedade">
+<option>Golden Delicious</option>
+<option>Gala</option>
+<option>Rocha</option>
+</select>
+
+<input id="cidade" placeholder="Cidade">
+
+<button onclick="addPomar()">Adicionar</button>
+<ul id="lista"></ul>
+</div>
+
+<!-- LUCRO -->
+<div class="box">
+<h2>💰 Lucro</h2>
+<input id="custos" placeholder="Custos">
+<button onclick="lucro()">Calcular</button>
+<p id="res"></p>
+</div>
+
+<!-- MAPA -->
+<div class="box">
+<h2>🌍 Mercado</h2>
+<button onclick="mapa()">Ver preços</button>
+<ul id="map"></ul>
+</div>
+
+<!-- HORÁRIOS -->
+<div class="box">
+<h2>⏰ Horários</h2>
+<button onclick="horarios()">Gerar</button>
+<ul id="hor"></ul>
+</div>
+
+</div>
+
+<script>
+
+let plano = localStorage.getItem("plano") || "free";
+
+// LOGIN
+function login(){
+ if(user.value && pass.value){
+  login.style.display="none";
+  app.style.display="block";
+ }
+}
+
+function upgrade(){
+ plano="pro";
+ localStorage.setItem("plano","pro");
+ alert("Premium ativado");
+}
+
+// ADICIONAR POMAR
+async function addPomar(){
+
+ let geo = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${cidade.value}`);
+ let g = await geo.json();
+
+ let lat=g.results[0].latitude;
+ let lon=g.results[0].longitude;
+
+ let clima = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation`);
+ let c = await clima.json();
+
+ let lista = JSON.parse(localStorage.getItem("pomares"))||[];
+
+ lista.push({
+  nome:nome.value,
+  tipo:tipo.value,
+  variedade:variedade.value,
+  cidade:cidade.value,
+  temp:c.current.temperature_2m,
+  hum:c.current.relative_humidity_2m,
+  chuva:c.current.precipitation
+ });
+
+ localStorage.setItem("pomares",JSON.stringify(lista));
+ carregar();
+}
+
+// CALIBRE
+function calibre(p){
+ let mm=70;
+ if(p.hum<40) mm-=10;
+ if(p.chuva>2) mm+=10;
+ return mm;
+}
+
+// PREÇO
+function preco(variedade, mm){
+ let base=1;
+ if(variedade.includes("Golden")) base=1.2;
+ if(mm>75) base*=1.3;
+ return base;
+}
+
+// MOSTRAR
+function carregar(){
+ lista.innerHTML="";
+ let pomares=JSON.parse(localStorage.getItem("pomares"))||[];
+
+ pomares.forEach(p=>{
+  let mm=calibre(p);
+  let pr=preco(p.variedade,mm);
+
+  lista.innerHTML+=`
+   <li>
+   ${p.nome} (${p.variedade})<br>
+   🌡️${p.temp}°C 💧${p.hum}%<br>
+   📏 ${mm}mm 💰 ${pr.toFixed(2)}€/kg
+   </li>
+  `;
+ });
+}
+
+// LUCRO
+function lucro(){
+ if(plano==="free"){alert("PRO");return;}
+
+ let total=0;
+ let lista=JSON.parse(localStorage.getItem("pomares"))||[];
+
+ lista.forEach(p=>{
+  let mm=calibre(p);
+  let pr=preco(p.variedade,mm);
+  total+=500*(mm/70)*pr;
+ });
+
+ let custosVal=Number(custos.value)||0;
+
+ res.innerHTML=`
+ 💰 Receita: ${Math.round(total)}€<br>
+ 🧾 Lucro: ${Math.round(total-custosVal)}€
+ `;
+}
+
+// MAPA
+function mapa(){
+ if(plano==="free"){alert("PRO");return;}
+
+ let paises={pt:1,es:0.9,fr:1.3,de:1.6};
+ map.innerHTML="";
+
+ Object.entries(paises).forEach(([p,v])=>{
+  map.innerHTML+=`<li>${p.toUpperCase()} → ${v}€/kg</li>`;
+ });
+}
+
+// HORÁRIOS
+function horarios(){
+ let lista=JSON.parse(localStorage.getItem("pomares"))||[];
+ hor.innerHTML="";
+
+ lista.forEach(p=>{
+  let inicio="08h",fim="17h";
+
+  if(p.temp>30){inicio="06h";fim="13h";}
+  if(p.temp>35){inicio="05h";fim="11h";}
+
+  hor.innerHTML+=`
+   <li>${p.nome}: ${inicio} - ${fim}</li>
+  `;
+ });
+}
+
+</script>
+
+</body>
+</html>
